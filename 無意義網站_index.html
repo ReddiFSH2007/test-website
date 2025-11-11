@@ -1,0 +1,177 @@
+<!--
+Files contained in this single document (copy each to separate files when deploying):
+
+1) index.html
+2) 404.html
+3) app.yaml (App Engine static)
+4) Dockerfile + app.py (Cloud Run alternative)
+
+Below each file is marked with a header.
+-->
+
+<!-- ===== index.html ===== -->
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>無意義示範站</title>
+  <style>
+    body{font-family:Inter,system-ui,Arial;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f172a;color:#e6eef8}
+    .card{width:min(820px,92vw);background:linear-gradient(180deg,rgba(255,255,255,0.03),rgba(255,255,255,0.01));border-radius:16px;padding:28px;box-shadow:0 10px 30px rgba(2,6,23,0.6)}
+    h1{margin:0 0 6px 0;font-size:28px}
+    p{margin:0 0 14px 0;opacity:0.9}
+    button{padding:10px 14px;border-radius:10px;border:0;background:#7c3aed;color:white;cursor:pointer;font-weight:600}
+    pre{background:rgba(255,255,255,0.02);padding:12px;border-radius:8px;overflow:auto}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+  </style>
+</head>
+<body>
+  <div class="card" role="main">
+    <h1>無意義示範站</h1>
+    <p>一個沒有實際用途、只是想讓你看整個碼和部署流程的靜態示範頁面。</p>
+
+    <div class="row">
+      <button id="spin">轉一個無意義字</button>
+      <button id="copy">複製到剪貼簿</button>
+    </div>
+
+    <hr style="margin:16px 0;border:none;border-top:1px solid rgba(255,255,255,0.04)" />
+
+    <pre id="out">按「轉一個無意義字」開始...</pre>
+
+    <p style="margin-top:12px;font-size:13px;opacity:0.8">下面是隨機產生器的小段 JS（就在頁面裡）</p>
+    <pre><code>// 核心邏輯：把幾個亂七八糟的詞合成一個新詞
+const parts = [
+  ['蝦','瓜','豆','皮','冰','烏'],
+  ['蛋','魚','星','泡','龍','寶'],
+  ['仔','仔','郎','球','塔','包']
+]
+function make(){
+  return parts.map(a => a[Math.floor(Math.random()*a.length)]).join('')
+}
+</code></pre>
+  </div>
+
+  <script>
+    const out = document.getElementById('out')
+    const spin = document.getElementById('spin')
+    const copy = document.getElementById('copy')
+
+    function make(){
+      const parts = [
+        ['蝦','瓜','豆','皮','冰','烏'],
+        ['蛋','魚','星','泡','龍','寶'],
+        ['仔','仔','郎','球','塔','包']
+      ]
+      return parts.map(a => a[Math.floor(Math.random()*a.length)]).join('')
+    }
+
+    spin.addEventListener('click', ()=>{
+      const txt = make()
+      out.textContent = `✨  你得到： ${txt}  ✨\n\n（完全無意義，純示範）`
+    })
+
+    copy.addEventListener('click', async ()=>{
+      try{
+        await navigator.clipboard.writeText(out.textContent)
+        copy.textContent = '已複製！'
+        setTimeout(()=> copy.textContent = '複製到剪貼簿',900)
+      }catch(e){
+        alert('瀏覽器不支援 clipboard API 或頁面未啟用 HTTPS')
+      }
+    })
+  </script>
+</body>
+</html>
+
+<!-- ===== 404.html (簡單) ===== -->
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Not Found</title></head><body style="font-family:Arial;padding:40px;background:#111;color:#eee"><h1>404 — 找不到</h1><p>這是示範 404 頁面。</p></body></html>
+
+<!-- ===== app.yaml (App Engine 靜態部署用) ===== -->
+# runtime: python27
+runtime: python39
+handlers:
+- url: /(.*)
+  static_files: index.html
+  upload: index.html
+- url: /404
+  static_files: 404.html
+  upload: 404.html
+
+<!-- ===== Dockerfile + app.py (Cloud Run 可用) ===== -->
+# Dockerfile
+# 使用 Flask 提供靜態檔案
+FROM python:3.11-slim
+WORKDIR /app
+COPY app.py /app/app.py
+COPY index.html /app/index.html
+COPY 404.html /app/404.html
+RUN pip install flask
+ENV PORT=8080
+CMD ["python","app.py"]
+
+# app.py
+from flask import Flask, send_from_directory
+app = Flask(__name__, static_folder='.')
+
+@app.route('/')
+def index():
+    return send_from_directory('.', 'index.html')
+
+@app.errorhandler(404)
+def not_found(e):
+    return send_from_directory('.', '404.html'), 404
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=int(__import__('os').environ.get('PORT', 8080)))
+
+<!-- ===== README: 在 Google Cloud 上部署（兩種常見方式） ===== -->
+
+1) **最簡單：用 Google Cloud Storage 當靜態網站（便宜又快）**
+
+假設你已經安裝並登入 gcloud CLI（https://cloud.google.com/sdk）：
+
+# 初始化 & 選專案
+gcloud init
+gcloud config set project YOUR_PROJECT_ID
+
+# 建一個公開的 storage bucket（bucket 名稱要全域唯一）
+gsutil mb -l asia-east1 gs://YOUR_BUCKET_NAME
+
+# 設成網站首頁與錯誤頁面
+gsutil web set -m index.html -e 404.html gs://YOUR_BUCKET_NAME
+
+# 上傳檔案
+gsutil -m cp index.html 404.html gs://YOUR_BUCKET_NAME/
+
+# 設為公開讀取
+gsutil iam ch allUsers:objectViewer gs://YOUR_BUCKET_NAME
+
+# 之後可以透過以下 URL 存取（範例）
+# https://storage.googleapis.com/YOUR_BUCKET_NAME/index.html
+# 或設定自訂網域（需要在 Cloud Console 裡做更多步驟）
+
+2) **Cloud Run（容器化、支援動態後端）**
+
+# 建置並推到 Google Container Registry / Artifact Registry
+gcloud builds submit --tag gcr.io/YOUR_PROJECT_ID/meaningless-site
+
+# 部署到 Cloud Run（互動式會問你 region 與授權）
+gcloud run deploy meaningless-site --image gcr.io/YOUR_PROJECT_ID/meaningless-site --platform managed --region asia-east1 --allow-unauthenticated
+
+3) **App Engine（簡單的 PaaS）**
+
+# 把 app.yaml 放好後
+gcloud app create --region=asia-east1
+gcloud app deploy app.yaml index.html 404.html
+
+--
+
+如果你要我幫你把它實際**部署到你的 Google Cloud（我這邊不能代你操作）**，我可以把部署的命令一步步寫得更詳盡，或幫你把檔案改成你想要的樣式。
+
+想要我做什麼接下來？
+- 幫你把檔案改成 React 小專案？
+- 或是把部署命令改成 Windows PowerShell 版？
+- 或示範用 GitHub Actions 自動部署到 GCS/Cloud Run？
